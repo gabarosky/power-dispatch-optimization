@@ -1,0 +1,5 @@
+pyomo>=6.0
+highspy
+pandas
+numpy
+matplotlib
