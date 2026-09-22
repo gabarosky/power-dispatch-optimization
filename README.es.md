@@ -65,6 +65,7 @@ ucp-mem-optimizer/
 ### Variables de Decisión
 * $p_{g,t} \in \mathbb{R}_{\ge 0}$: Potencia activa generada por la unidad $g$ en la hora $t$ [MW].
 * $u_{g,t} \in \{0, 1\}$: Variable binaria de estado de la unidad $g$ en la hora $t$ ($1$ si está encendida, $0$ si está apagada).
+* $r_{g,t} \in \mathbb{R}_{\ge 0}$: Reserva rodante (*spinning reserve*) aportada por la unidad $g$ en la hora $t$ [MW].
 * $v_{g,t} \in \{0, 1\}$: Variable binaria de arranque (*startup*), toma valor $1$ si la unidad $g$ se enciende en la hora $t$.
 
 ---
@@ -82,19 +83,22 @@ $$\min \sum_{t \in \mathcal{T}} \sum_{g \in \mathcal{G}} \left( Cvar_g \cdot p_{
    La suma de la potencia generada por todas las unidades debe satisfacer exactamente la demanda en cada hora del horizonte:
    $$\sum_{g \in \mathcal{G}} p_{g,t} = D_t \quad \forall t \in \mathcal{T}$$
 
-2. **Límites de Capacidad Operativa:**
-   Una unidad solo puede generar potencia si está encendida ($u_{g,t} = 1$), acotada entre sus umbrales técnicos:
-   $$Pmin_g \cdot u_{g,t} \le p_{g,t} \le Pmax_g \cdot u_{g,t} \quad \forall g \in \mathcal{G}, \forall t \in \mathcal{T}$$
+2. **Requerimiento de Reserva Rodante del Sistema:**
+   Garantiza que el sistema mantenga un reaseguro operativo instantáneo (en este caso, un 10% de la demanda) cubierto por la capacidad libre de las unidades en servicio:
+   $$\sum_{g \in \mathcal{G}} r_{g,t} \ge 0.10 \cdot D_t \quad \forall t \in \mathcal{T}$$
 
-3. **Lógica de Arranques (Variables Binarias de Transición):**
+3. **Límites de Capacidad Conjunta (Potencia + Reserva):**
+   La suma de la potencia activa y la reserva asignada a una unidad no puede superar su capacidad máxima cuando está encendida:
+   $$p_{g,t} + r_{g,t} \le Pmax_g \cdot u_{g,t} \quad \forall g \in \mathcal{G}, \forall t \in \mathcal{T}$$
+   $$Pmin_g \cdot u_{g,t} \le p_{g,t} \quad \forall g \in \mathcal{G}, \forall t \in \mathcal{T}$$
+
+4. **Lógica de Arranques (Variables Binarias de Transición):**
    Vinculación entre el estado actual y el anterior para detectar los encendidos:
    $$v_{g,t} \ge u_{g,t} - u_{g, t-1} \quad \forall g \in \mathcal{G}, \forall t \in \mathcal{T} \setminus \{1\}$$
-   *(Nota: Se complementa con $v_{g,1} \ge u_{g,1} - u_{g,0}$ utilizando el estado inicial conocido $u_{g,0}$)*.
 
-4. **Restricciones de Tiempo Mínimo de Operación (*Min Up/Down Time*):**
-   Garantizan que una unidad, una vez encendida o apagada, permanezca en dicho estado durante al menos $UT_g$ o $DT_g$ períodos consecutivos para modelar la inercia térmica del sistema:
+5. **Restricciones de Tiempo Mínimo de Operación (*Min Up/Down Time*):**
+   Garantizan que una unidad, una vez encendida, permanezca en dicho estado durante al menos $UT_g$ períodos consecutivos:
    $$\sum_{\tau = t}^{t + UT_g - 1} u_{g,\tau} \ge UT_g \cdot v_{g,t} \quad \forall g \in \mathcal{G}, \forall t \in \{1, \dots, H - UT_g + 1\}$$
-   
 
 
 
