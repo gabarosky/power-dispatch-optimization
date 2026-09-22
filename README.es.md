@@ -84,7 +84,7 @@ $$\min \sum_{t \in \mathcal{T}} \sum_{g \in \mathcal{G}} \left( Cvar_g \cdot p_{
    $$\sum_{g \in \mathcal{G}} p_{g,t} = D_t \quad \forall t \in \mathcal{T}$$
 
 2. **Requerimiento de Reserva Rodante del Sistema:**
-   Garantiza que el sistema mantenga un reaseguro operativo instantáneo (en este caso, un 10% de la demanda) cubierto por la capacidad libre de las unidades en servicio:
+   Garantiza que el sistema mantenga un reaseguro operativo instantáneo (por ejemplo, un 10% de la demanda) cubierto por la capacidad libre de las unidades en servicio:
    $$\sum_{g \in \mathcal{G}} r_{g,t} \ge 0.10 \cdot D_t \quad \forall t \in \mathcal{T}$$
 
 3. **Límites de Capacidad Conjunta (Potencia + Reserva):**
@@ -92,16 +92,20 @@ $$\min \sum_{t \in \mathcal{T}} \sum_{g \in \mathcal{G}} \left( Cvar_g \cdot p_{
    $$p_{g,t} + r_{g,t} \le Pmax_g \cdot u_{g,t} \quad \forall g \in \mathcal{G}, \forall t \in \mathcal{T}$$
    $$Pmin_g \cdot u_{g,t} \le p_{g,t} \quad \forall g \in \mathcal{G}, \forall t \in \mathcal{T}$$
 
-4. **Lógica de Arranques (Variables Binarias de Transición):**
+4. **Límites de Rampa (Subida y Bajada):**
+   Agotan los incrementos y reducciones bruscas de potencia entre períodos consecutivos según la inercia mecánica de cada unidad:
+   $$p_{g,t} - p_{g,t-1} \le RU_g \quad \forall g \in \mathcal{G}, \forall t \in \mathcal{T} \setminus \{1\}$$
+   $$p_{g,t-1} - p_{g,t} \le RD_g \quad \forall g \in \mathcal{G}, \forall t \in \mathcal{T} \setminus \{1\}$$
+
+5. **Lógica de Arranques (Variables Binarias de Transición):**
    Vinculación entre el estado actual y el anterior para detectar los encendidos:
    $$v_{g,t} \ge u_{g,t} - u_{g, t-1} \quad \forall g \in \mathcal{G}, \forall t \in \mathcal{T} \setminus \{1\}$$
 
-5. **Restricciones de Tiempo Mínimo de Operación (*Min Up/Down Time*):**
+6. **Restricciones de Tiempo Mínimo de Operación (*Min Up/Down Time*):**
    Garantizan que una unidad, una vez encendida, permanezca en dicho estado durante al menos $UT_g$ períodos consecutivos:
    $$\sum_{\tau = t}^{t + UT_g - 1} u_{g,\tau} \ge UT_g \cdot v_{g,t} \quad \forall g \in \mathcal{G}, \forall t \in \{1, \dots, H - UT_g + 1\}$$
-
-
-
+   
+   
 ### 🚀 Guía de Instalación y Ejecución
 Clonar el repositorio:
 ```bash
