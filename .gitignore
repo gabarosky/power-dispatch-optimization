@@ -1,0 +1,6 @@
+@"
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/
+.~lock*
+"@ | Add-Content -Path ".gitignore" -Encoding utf8

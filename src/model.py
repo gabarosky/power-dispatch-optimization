@@ -1,137 +1,143 @@
-import pyomo.environ as pyo
+from __future__ import annotations
+
 import pandas as pd
+import pyomo.environ as pyo
 
-def solve_ucp(df_gen, df_demand):
+
+def solve_ucp(
+    df_generators: pd.DataFrame,
+    df_demand: pd.DataFrame,
+    reserve_factor: float = 0.10,
+) -> pd.DataFrame:
     """
-    Modelo UCP Avanzado con Unit Commitment, Tasas de Rampa, 
-    Tiempos Mínimos y Requerimiento de Reserva Rodante (Spinning Reserve).
+    Solve the Unit Commitment and Economic Dispatch (UCED) MILP model
+    using Pyomo and the HiGHS solver.
     """
-    generadores = df_gen['generator_id'].tolist()
-    T = df_demand['hour'].tolist()
-    
-    # Parámetros desde DataFrame
-    p_min = df_gen.set_index('generator_id')['p_min'].to_dict()
-    p_max = df_gen.set_index('generator_id')['p_max'].to_dict()
-    costo_var = df_gen.set_index('generator_id')['cost_var'].to_dict()
-    costo_fijo = df_gen.set_index('generator_id')['cost_fijo'].to_dict()
-    costo_arranque = df_gen.set_index('generator_id')['cost_arranque'].to_dict()
-    ramp_up = df_gen.set_index('generator_id')['ramp_up'].to_dict()
-    ramp_down = df_gen.set_index('generator_id')['ramp_down'].to_dict()
-    min_up = df_gen.set_index('generator_id')['min_up'].to_dict()
-    
-    demanda = df_demand.set_index('hour')['demand_mw'].to_dict()
+    generators = df_generators["generator_id"].tolist()
+    hours = df_demand["hour"].tolist()
 
-    # Inicializar modelo Pyomo
-    model = pyo.ConcreteModel(name="Unit_Commitment_MEM_Advanced")
+    gen_params = df_generators.set_index("generator_id")
+    p_min = gen_params["p_min"].to_dict()
+    p_max = gen_params["p_max"].to_dict()
+    var_cost = gen_params["var_cost"].to_dict()
+    fixed_cost = gen_params["fixed_cost"].to_dict()
+    startup_cost = gen_params["startup_cost"].to_dict()
+    ramp_up = gen_params["ramp_up"].to_dict()
+    ramp_down = gen_params["ramp_down"].to_dict()
+    min_up = gen_params["min_up"].to_dict()
 
-    model.G = pyo.Set(initialize=generadores)
-    model.T = pyo.Set(initialize=T)
+    demand = df_demand.set_index("hour")["demand_mw"].to_dict()
 
-    # Parámetros en Pyomo
-    model.Pmin = pyo.Param(model.G, initialize=p_min)
-    model.Pmax = pyo.Param(model.G, initialize=p_max)
-    model.CostoVar = pyo.Param(model.G, initialize=costo_var)
-    model.CostoFijo = pyo.Param(model.G, initialize=costo_fijo)
-    model.CostoArranque = pyo.Param(model.G, initialize=costo_arranque)
+    model = pyo.ConcreteModel(name="Unit_Commitment_Economic_Dispatch")
+
+    model.G = pyo.Set(initialize=generators, ordered=True)
+    model.T = pyo.Set(initialize=hours, ordered=True)
+
+    model.PMin = pyo.Param(model.G, initialize=p_min)
+    model.PMax = pyo.Param(model.G, initialize=p_max)
+    model.VarCost = pyo.Param(model.G, initialize=var_cost)
+    model.FixedCost = pyo.Param(model.G, initialize=fixed_cost)
+    model.StartupCost = pyo.Param(model.G, initialize=startup_cost)
     model.RampUp = pyo.Param(model.G, initialize=ramp_up)
     model.RampDown = pyo.Param(model.G, initialize=ramp_down)
     model.MinUp = pyo.Param(model.G, initialize=min_up)
-    model.Demanda = pyo.Param(model.T, initialize=demanda)
+    model.Demand = pyo.Param(model.T, initialize=demand)
 
-    # Variables de Decisión
-    model.u = pyo.Var(model.G, model.T, within=pyo.Binary)          # Estado (Encendido/Apagado)
-    model.v = pyo.Var(model.G, model.T, within=pyo.Binary)          # Arranque (Startup)
-    model.p = pyo.Var(model.G, model.T, within=pyo.NonNegativeReals) # Potencia generada (MW)
-    model.r = pyo.Var(model.G, model.T, within=pyo.NonNegativeReals) # Reserva rodante aportada (MW)
+    model.u = pyo.Var(model.G, model.T, within=pyo.Binary)
+    model.v = pyo.Var(model.G, model.T, within=pyo.Binary)
+    model.p = pyo.Var(model.G, model.T, within=pyo.NonNegativeReals)
+    model.r = pyo.Var(model.G, model.T, within=pyo.NonNegativeReals)
 
-    # Función Objetivo: Minimizar costos totales
-    def obj_rule(m):
+    def total_cost_rule(m: pyo.ConcreteModel):
         return sum(
-            m.CostoFijo[g] * m.u[g, t] +
-            m.CostoVar[g] * m.p[g, t] +
-            m.CostoArranque[g] * m.v[g, t]
-            for g in m.G for t in m.T
+            m.FixedCost[g] * m.u[g, t]
+            + m.VarCost[g] * m.p[g, t]
+            + m.StartupCost[g] * m.v[g, t]
+            for g in m.G
+            for t in m.T
         )
-    model.Obj = pyo.Objective(rule=obj_rule, sense=pyo.minimize)
 
-    # --- RESTRICCIONES ---
+    model.TotalCost = pyo.Objective(rule=total_cost_rule, sense=pyo.minimize)
 
-    # 1. Balance de Demanda de Energía
-    def balance_demanda_rule(m, t):
-        return sum(m.p[g, t] for g in m.G) == m.Demanda[t]
-    model.BalanceDemanda = pyo.Constraint(model.T, rule=balance_demanda_rule)
+    def power_balance_rule(m: pyo.ConcreteModel, t: int):
+        return sum(m.p[g, t] for g in m.G) == m.Demand[t]
 
-    # 2. Requerimiento de Reserva Rodante del Sistema (Ej: 10% de la demanda obligatorio)
-    def system_reserve_rule(m, t):
-        return sum(m.r[g, t] for g in m.G) >= 0.10 * m.Demanda[t]
+    model.PowerBalance = pyo.Constraint(model.T, rule=power_balance_rule)
+
+    def system_reserve_rule(m: pyo.ConcreteModel, t: int):
+        return sum(m.r[g, t] for g in m.G) >= reserve_factor * m.Demand[t]
+
     model.SystemReserve = pyo.Constraint(model.T, rule=system_reserve_rule)
 
-    # 3. Límites de Capacidad Conjuntos (Potencia + Reserva <= Pmax * u)
-    def capacity_reserve_rule(m, g, t):
-        return m.p[g, t] + m.r[g, t] <= m.Pmax[g] * m.u[g, t]
-    model.CapacityReserve = pyo.Constraint(model.G, model.T, rule=capacity_reserve_rule)
+    def max_capacity_reserve_rule(m: pyo.ConcreteModel, g: str, t: int):
+        return m.p[g, t] + m.r[g, t] <= m.PMax[g] * m.u[g, t]
 
-    def min_power_rule(m, g, t):
-        return m.Pmin[g] * m.u[g, t] <= m.p[g, t]
+    model.MaxCapacityReserve = pyo.Constraint(
+        model.G, model.T, rule=max_capacity_reserve_rule
+    )
+
+    def min_power_rule(m: pyo.ConcreteModel, g: str, t: int):
+        return m.PMin[g] * m.u[g, t] <= m.p[g, t]
+
     model.MinPower = pyo.Constraint(model.G, model.T, rule=min_power_rule)
 
-    # 4. Lógica de Arranque
-    def startup_logic_rule(m, g, t):
+    def startup_logic_rule(m: pyo.ConcreteModel, g: str, t: int):
         t_list = list(m.T)
         if t == t_list[0]:
             return m.v[g, t] >= m.u[g, t]
-        else:
-            idx = t_list.index(t)
-            t_prev = t_list[idx - 1]
-            return m.v[g, t] >= m.u[g, t] - m.u[g, t_prev]
+        prev_t = t_list[t_list.index(t) - 1]
+        return m.v[g, t] >= m.u[g, t] - m.u[g, prev_t]
+
     model.StartupLogic = pyo.Constraint(model.G, model.T, rule=startup_logic_rule)
 
-    # 5. Tiempos Mínimos de Encendido (Min Up Time)
-    def min_up_rule(m, g, t):
-        min_up_val = int(m.MinUp[g])
+    def min_up_rule(m: pyo.ConcreteModel, g: str, t: int):
+        min_up_hours = int(m.MinUp[g])
         t_list = list(m.T)
         idx = t_list.index(t)
-        if idx + min_up_val <= len(t_list):
-            return sum(m.u[g, t_list[i]] for i in range(idx, idx + min_up_val)) >= min_up_val * m.v[g, t]
+        if idx + min_up_hours <= len(t_list):
+            return (
+                sum(m.u[g, t_list[k]] for k in range(idx, idx + min_up_hours))
+                >= min_up_hours * m.v[g, t]
+            )
         return pyo.Constraint.Skip
+
     model.MinUpConstraint = pyo.Constraint(model.G, model.T, rule=min_up_rule)
 
-    # 6. Tasas de Rampa
-    def ramp_up_rule(m, g, t):
+    def ramp_up_rule(m: pyo.ConcreteModel, g: str, t: int):
         t_list = list(m.T)
         if t == t_list[0]:
             return pyo.Constraint.Skip
-        idx = t_list.index(t)
-        t_prev = t_list[idx - 1]
-        return (m.p[g, t] + m.r[g, t]) - m.p[g, t_prev] <= m.RampUp[g]
+        prev_t = t_list[t_list.index(t) - 1]
+        return (m.p[g, t] + m.r[g, t]) - m.p[g, prev_t] <= m.RampUp[g]
+
     model.RampUpConstraint = pyo.Constraint(model.G, model.T, rule=ramp_up_rule)
 
-    def ramp_down_rule(m, g, t):
+    def ramp_down_rule(m: pyo.ConcreteModel, g: str, t: int):
         t_list = list(m.T)
         if t == t_list[0]:
             return pyo.Constraint.Skip
-        idx = t_list.index(t)
-        t_prev = t_list[idx - 1]
-        return m.p[g, t_prev] - m.p[g, t] <= m.RampDown[g]
+        prev_t = t_list[t_list.index(t) - 1]
+        return m.p[g, prev_t] - m.p[g, t] <= m.RampDown[g]
+
     model.RampDownConstraint = pyo.Constraint(model.G, model.T, rule=ramp_down_rule)
 
-    # Resolver con HiGHS (APPSI)
-    opt = pyo.SolverFactory('appsi_highs')
-    results = opt.solve(model, tee=False)
+    solver = pyo.SolverFactory("appsi_highs")
+    results = solver.solve(model, tee=False)
 
-    if results.solver.termination_condition == pyo.TerminationCondition.optimal:
-        print(f"-> ¡Optimización avanzada exitosa! Costo Total: $ {pyo.value(model.Obj):,.2f}")
-        
-        results_list = []
-        for t in T:
-            row = {'hour': t, 'demand': demanda[t]}
-            for g in generadores:
-                row[f'power_{g}'] = pyo.value(model.p[g, t])
-                row[f'reserve_{g}'] = pyo.value(model.r[g, t])
-                row[f'status_{g}'] = pyo.value(model.u[g, t])
-            results_list.append(row)
-        
-        df_results = pd.DataFrame(results_list)
-        return df_results
-    else:
-        raise RuntimeError("El solver no encontró solución óptima con las nuevas restricciones.")
+    if results.solver.termination_condition != pyo.TerminationCondition.optimal:
+        raise RuntimeError(
+            f"Solver did not reach an optimal solution: {results.solver.termination_condition}"
+        )
+
+    print(f"-> MILP optimization succeeded! Total Cost: ${pyo.value(model.TotalCost):,.2f}")
+
+    rows = []
+    for t in hours:
+        row = {"hour": t, "demand": demand[t]}
+        for g in generators:
+            row[f"power_{g}"] = pyo.value(model.p[g, t])
+            row[f"reserve_{g}"] = pyo.value(model.r[g, t])
+            row[f"status_{g}"] = int(round(pyo.value(model.u[g, t])))
+        rows.append(row)
+
+    return pd.DataFrame(rows)

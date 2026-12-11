@@ -1,0 +1,3 @@
+model,total_cost,variable_cost,fixed_cost,startup_cost,total_startups,reserve_shortfall_hours,ramp_violations,min_up_violations,cost_savings,cost_savings_pct
+Feasible Heuristic Baseline,1326800.0,1250600.0,59700.0,16500.0,3,0,0,0,0.0,0.0
+MILP (Pyomo + HiGHS),1322200.0,1246600.0,59100.0,16500.0,3,0,0,0,4600.0,0.35

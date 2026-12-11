@@ -1,0 +1,18 @@
+metric,value
+Total Simulated Scenarios,100
+Valid Optimal Scenarios,100
+MILP Strict Wins (Lower Cost),100
+MILP Ties (Equal Cost),0
+MILP Win + Tie Rate (%),100.0
+MILP Strict Win Rate (%),100.0
+Mean Baseline Total Cost ($),834374.59
+Mean MILP Total Cost ($),824250.59
+Mean Cost Savings ($),10124.0
+Std Dev Cost Savings ($),2973.12
+Median Cost Savings ($),9900.0
+Min / Max Cost Savings ($),"3,800.00 / 23,800.00"
+Mean Cost Savings (%),1.2
+Std Dev Cost Savings (%),0.26
+Mean Start-up Reduction (Baseline - MILP),-0.04
+Scenarios with Baseline Violations,0
+Scenarios with MILP Violations,0
