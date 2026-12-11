@@ -88,12 +88,9 @@ $$\min \sum_{t \in \mathcal{T}} \sum_{g \in \mathcal{G}} \left( Cfix_g \cdot u_{
    $$\sum_{g \in \mathcal{G}} r_{g,t} \ge \alpha \cdot D_t \quad \forall t \in \mathcal{T}$$
 
 3. **Capacity and Minimum Output Limits:**
-   $$
-   \begin{aligned}
-   p_{g,t} + r_{g,t} &\leq Pmax_g \cdot u_{g,t} && \forall g \in \mathcal{G}, \forall t \in \mathcal{T} \\
-   Pmin_g \cdot u_{g,t} &\leq p_{g,t} && \forall g \in \mathcal{G}, \forall t \in \mathcal{T}
-   \end{aligned}
-   $$
+   $$p_{g,t} + r_{g,t} \le Pmax_g \cdot u_{g,t} \quad \forall g \in \mathcal{G}, \forall t \in \mathcal{T}$$
+   $$Pmin_g \cdot u_{g,t} \le p_{g,t} \quad \forall g \in \mathcal{G}, \forall t \in \mathcal{T}$$
+
 4. **Start-Up Logic:**
    $$v_{g,1} \ge u_{g,1}, \qquad v_{g,t} \ge u_{g,t} - u_{g, t-1} \quad \forall g \in \mathcal{G}, \forall t \in \mathcal{T} \setminus \{1\}$$
 
@@ -101,12 +98,8 @@ $$\min \sum_{t \in \mathcal{T}} \sum_{g \in \mathcal{G}} \left( Cfix_g \cdot u_{
    $$\sum_{\tau = t}^{t + UT_g - 1} u_{g,\tau} \ge UT_g \cdot v_{g,t} \quad \forall g \in \mathcal{G}, \forall t \in \{1, \dots, H - UT_g + 1\}$$
 
 6. **Ramp-Up and Ramp-Down Limits:**
-   $$
-   \begin{aligned}
-   (p_{g,t} + r_{g,t}) - p_{g,t-1} &\le RU_g && \forall g \in \mathcal{G}, \forall t \in \mathcal{T} \setminus \{1\}\\
-   p_{g,t-1} - p_{g,t} &\le RD_g && \forall g \in \mathcal{G}, \forall t \in \mathcal{T} \setminus \{1\}
-   \end{aligned}
-   $$
+   $$(p_{g,t} + r_{g,t}) - p_{g,t-1} \le RU_g \quad \forall g \in \mathcal{G}, \forall t \in \mathcal{T} \setminus \{1\}$$
+   $$p_{g,t-1} - p_{g,t} \le RD_g \quad \forall g \in \mathcal{G}, \forall t \in \mathcal{T} \setminus \{1\}$$
 
 ---
 
